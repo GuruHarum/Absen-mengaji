@@ -1,0 +1,828 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Daftar Hadir Gemar Mengaji - SDIT Harapan Umat Karawang</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.5.28/jspdf.plugin.autotable.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;500;600;700&display=swap');
+        
+        body { font-family: 'Poppins', sans-serif; background-color: #f8f9fa; }
+        .header-gradient { background: linear-gradient(135deg, #1e3a8a 0%, #3b82f6 100%); }
+        .fade-in { animation: fadeIn 0.5s ease-in-out; }
+        @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+        .page-transition { transition: all 0.5s ease-in-out; }
+        
+        /* Modal Styles */
+        .modal {
+            backdrop-filter: blur(8px); background-color: rgba(0, 0, 0, 0.4);
+            display: none; position: fixed; z-index: 50; left: 0; top: 0; width: 100%; height: 100%; overflow: auto;
+        }
+        .modal-content { transform: scale(0.7); opacity: 0; transition: all 0.3s ease-in-out; }
+        .modal.show .modal-content { transform: scale(1); opacity: 1; }
+        
+        /* Interactive Elements */
+        .teacher-card { transition: all 0.3s ease; }
+        .teacher-card:hover { transform: translateY(-5px); box-shadow: 0 10px 20px rgba(0, 0, 0, 0.1); }
+        .attendance-option { transition: all 0.2s ease; }
+        .attendance-option:hover { transform: scale(1.05); }
+        
+        /* Notification */
+        .notification {
+            position: fixed; top: 20px; right: 20px; z-index: 100;
+            transform: translateX(150%); transition: transform 0.5s ease-in-out;
+        }
+        .notification.show { transform: translateX(0); }
+        
+        /* Student Rows */
+        .student-card {
+            background-color: white; border-radius: 12px; box-shadow: 0 2px 8px rgba(0, 0, 0, 0.05);
+            transition: all 0.3s ease; overflow: hidden; margin-bottom: 16px;
+        }
+        .student-card:hover { transform: translateY(-3px); box-shadow: 0 8px 16px rgba(0, 0, 0, 0.1); }
+        .student-header { padding: 16px; border-bottom: 1px solid #f0f0f0; }
+        .student-content { padding: 16px; }
+        
+        /* Thank You Modal */
+        .thank-you-modal {
+            position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+            background-color: rgba(0, 0, 0, 0.5); backdrop-filter: blur(8px);
+            display: flex; justify-content: center; align-items: center; z-index: 100;
+            opacity: 0; visibility: hidden; transition: all 0.5s ease;
+        }
+        .thank-you-modal.show { opacity: 1; visibility: visible; }
+        .thank-you-content {
+            background: linear-gradient(135deg, #4ade80 0%, #22c55e 100%);
+            border-radius: 16px; padding: 2rem; text-align: center;
+            box-shadow: 0 10px 25px rgba(0, 0, 0, 0.1);
+            transform: translateY(20px); transition: all 0.5s ease;
+            max-width: 90%; width: 400px;
+        }
+        .thank-you-modal.show .thank-you-content { transform: translateY(0); }
+        
+        /* Utilities */
+        .logo-circle { border-radius: 50%; overflow: hidden; width: 64px; height: 64px; display: flex; align-items: center; justify-content: center; }
+        .logo-circle img { width: 100%; height: 100%; object-fit: cover; }
+        .admin-panel { background-color: white; border-radius: 0.5rem; box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1); padding: 1.5rem; margin-bottom: 2rem; }
+        
+        .loading-indicator {
+            position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+            background-color: rgba(255, 255, 255, 0.7);
+            display: flex; justify-content: center; align-items: center;
+            z-index: 9999; visibility: hidden; opacity: 0; transition: opacity 0.3s ease;
+        }
+        .loading-indicator.show { visibility: visible; opacity: 1; }
+        .loading-spinner {
+            width: 60px; height: 60px; border: 6px solid #f3f3f3;
+            border-top: 6px solid #3b82f6; border-radius: 50%; animation: spin 1s linear infinite;
+        }
+        @keyframes spin { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }
+        
+        /* Status Badges */
+        .status-badge { display: inline-flex; align-items: center; padding: 0.25rem 0.75rem; border-radius: 9999px; font-size: 0.75rem; font-weight: 500; }
+        .status-badge.hadir { background-color: #d1fae5; color: #065f46; }
+        .status-badge.sakit { background-color: #fef3c7; color: #92400e; }
+        .status-badge.izin { background-color: #dbeafe; color: #1e40af; }
+        .status-badge.alpha { background-color: #fee2e2; color: #b91c1c; }
+        
+        /* Shimmer Loading */
+        .shimmer {
+            background: linear-gradient(90deg, #f0f0f0 25%, #e0e0e0 50%, #f0f0f0 75%);
+            background-size: 200% 100%; animation: shimmer 1.5s infinite;
+        }
+        @keyframes shimmer { 0% { background-position: -200% 0; } 100% { background-position: 200% 0; } }
+
+        /* Tables */
+        .attendance-table, .monthly-report-table { width: 100%; border-collapse: separate; border-spacing: 0; border-radius: 8px; overflow: hidden; }
+        .attendance-table th, .monthly-report-table th { background-color: #f8fafc; padding: 12px 16px; border-bottom: 2px solid #e2e8f0; text-align: left; }
+        .attendance-table td, .monthly-report-table td { padding: 12px 16px; border-bottom: 1px solid #f1f5f9; }
+        
+        .monthly-report-table th, .monthly-report-table td { text-align: center; border: 1px solid #e2e8f0; font-size: 0.875rem; padding: 8px; }
+        .monthly-report-table .student-name { text-align: left; position: sticky; left: 0; background-color: #f8fafc; z-index: 5; font-weight: 500; }
+        
+        /* Inputs & Buttons */
+        .filter-select { width: 100%; padding: 8px 12px; border: 1px solid #e2e8f0; border-radius: 6px; }
+        .selected-option { position: relative; }
+        .selected-option::after {
+            content: '✓'; position: absolute; top: -5px; right: -5px;
+            background-color: #3b82f6; color: white; width: 20px; height: 20px;
+            border-radius: 50%; display: flex; align-items: center; justify-content: center;
+            font-size: 12px; font-weight: bold;
+        }
+        
+        /* Print Styles */
+        @media print {
+            body * { visibility: hidden !important; }
+            #reportContainer, #reportContainer * { visibility: visible !important; }
+            #reportContainer {
+                position: absolute !important; left: 0 !important; top: 0 !important;
+                width: 297mm !important; min-height: 210mm !important;
+                background: white !important; padding: 0 !important; margin: 0 !important;
+            }
+            .no-print { display: none !important; }
+            .monthly-report-table { border: 1px solid #000 !important; font-size: 10pt !important; }
+        }
+    </style>
+</head>
+<body>
+    <div id="loadingIndicator" class="loading-indicator">
+        <div class="loading-spinner"></div>
+    </div>
+
+    <header class="header-gradient shadow-md">
+        <div class="container mx-auto px-4 py-3 flex justify-between items-center">
+            <div class="flex items-center">
+                <div class="logo-circle mr-4">
+                    <img src="https://iili.io/FjF61ou.png" alt="Logo SDIT Harapan Umat">
+                </div>
+                <div>
+                    <h1 class="text-xl font-bold text-white">SDIT Harapan Umat Karawang</h1>
+                    <p class="text-sm text-blue-100">Jl. Pakuncen No. 01, Desa Sukaharja</p>
+                </div>
+            </div>
+            <div>
+                <button id="loginBtn" class="bg-white hover:bg-blue-50 text-blue-800 font-medium py-2 px-4 rounded-lg transition duration-300 shadow-md">
+                    Login Admin
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <main class="container mx-auto px-4 py-8">
+        <div id="page1" class="page-transition">
+            <div class="text-center mb-8">
+                <h2 class="text-3xl font-bold text-blue-800 mb-2">Daftar Hadir Kegiatan Gemar Mengaji</h2>
+                <p class="text-gray-600">Silakan pilih guru untuk melanjutkan</p>
+            </div>
+            <div id="teacherGrid" class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-6">
+                <div class="col-span-full flex justify-center"><div class="w-full h-32 max-w-sm rounded-lg shimmer"></div></div>
+            </div>
+        </div>
+        
+        <div id="page2" class="page-transition hidden">
+            <div class="flex justify-between items-center mb-6">
+                <div>
+                    <h2 class="text-2xl font-bold text-blue-800" id="classTitle"></h2>
+                    <div class="flex items-center text-gray-600 mt-1">
+                        <span id="currentDate"></span>
+                    </div>
+                </div>
+                <div class="flex items-center">
+                    <a href="https://desty.page/sditharapanummahkrw/materitahsintahfidz" target="_blank" class="bg-blue-50 text-blue-700 px-3 py-2 rounded-lg mr-2 text-sm flex items-center hover:bg-blue-100 transition">
+                        Link Materi
+                    </a>
+                    <button id="backToHome" class="bg-blue-100 hover:bg-blue-200 text-blue-800 font-medium py-2 px-4 rounded-lg transition duration-300 flex items-center shadow-sm">
+                        Kembali
+                    </button>
+                </div>
+            </div>
+            <div id="studentList" class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <div class="col-span-full"><div class="w-full h-32 rounded shimmer"></div></div>
+            </div>
+        </div>
+        
+        <div id="page3" class="page-transition hidden">
+            <div class="flex justify-between items-center mb-6">
+                <h2 class="text-2xl font-bold text-blue-800">Panel Admin</h2>
+                <div class="flex items-center">
+                    <button id="refreshAdminDataBtn" class="bg-blue-50 text-blue-600 px-3 py-2 rounded mr-2 hover:bg-blue-100">Refresh Data</button>
+                    <button id="logoutBtn" class="bg-red-100 hover:bg-red-200 text-red-800 font-medium py-2 px-4 rounded-lg transition duration-300 flex items-center shadow-sm">
+                        Logout
+                    </button>
+                </div>
+            </div>
+            
+            <div class="admin-panel mb-8">
+                <h3 class="text-xl font-semibold text-blue-800 mb-4">Filter Data Absensi</h3>
+                <div class="grid grid-cols-1 md:grid-cols-3 gap-4 mb-4">
+                    <div>
+                        <label class="block mb-2 font-medium">Bulan</label>
+                        <select id="filterMonth" class="filter-select">
+                            <option value="">Pilih Bulan</option>
+                            <option value="01">Januari</option> <option value="02">Februari</option> <option value="03">Maret</option>
+                            <option value="04">April</option> <option value="05">Mei</option> <option value="06">Juni</option>
+                            <option value="07">Juli</option> <option value="08">Agustus</option> <option value="09">September</option>
+                            <option value="10">Oktober</option> <option value="11">November</option> <option value="12">Desember</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="block mb-2 font-medium">Guru</label>
+                        <select id="filterTeacher" class="filter-select"><option value="">Semua Guru</option></select>
+                    </div>
+                    <div>
+                        <label class="block mb-2 font-medium">Tingkat Kelas</label>
+                        <select id="filterClassNumber" class="filter-select"><option value="">Semua Tingkat</option></select>
+                    </div>
+                </div>
+                <div id="filterClassNameContainer" class="mb-4" style="display:none;">
+                    <label class="block mb-2 font-medium">Nama Kelas (Opsional)</label>
+                    <select id="filterClassName" class="filter-select"><option value="">Semua Nama Kelas</option></select>
+                </div>
+                <button id="filterBtn" class="bg-blue-600 text-white px-4 py-2 rounded hover:bg-blue-700 w-full md:w-auto">Terapkan Filter</button>
+            </div>
+            
+            <div id="reportContainer" class="admin-panel mb-8" style="display: none;">
+                <div class="report-header flex justify-between items-center mb-4">
+                    <div>
+                        <h3 class="text-xl font-semibold text-blue-800">Rekap Absensi Bulanan</h3>
+                        <div class="text-sm text-gray-600 mt-2">
+                            <p>Guru: <span id="reportTeacher">-</span></p>
+                            <p>Kelas: <span id="reportClass">-</span></p>
+                            <p>Bulan: <span id="reportMonth">-</span></p>
+                            <p>Rata-rata: <span id="reportAverage" class="font-bold text-blue-600">--%</span></p>
+                        </div>
+                    </div>
+                    <div class="flex gap-2 no-print">
+                        <button id="printReportBtn" class="bg-green-500 text-white px-3 py-2 rounded hover:bg-green-600">Cetak</button>
+                        <button id="exportPdfBtn" class="bg-red-500 text-white px-3 py-2 rounded hover:bg-red-600">Download PDF</button>
+                    </div>
+                </div>
+                <div class="overflow-x-auto">
+                    <table id="monthlyReportTable" class="monthly-report-table"></table>
+                </div>
+            </div>
+            
+            <div class="admin-panel mb-8">
+                <h3 class="text-xl font-semibold text-blue-800 mb-4">Riwayat Absensi Harian</h3>
+                <div class="overflow-x-auto">
+                    <table class="attendance-table">
+                        <thead>
+                            <tr>
+                                <th>Tanggal</th> <th>Guru</th> <th>Kelas</th> <th>Siswa</th> <th>Status</th> <th>Catatan</th>
+                            </tr>
+                        </thead>
+                        <tbody id="adminDataList">
+                            <tr><td colspan="6" class="text-center py-4 text-gray-500">Silakan filter data terlebih dahulu</td></tr>
+                        </tbody>
+                    </table>
+                </div>
+                <div class="mt-4 flex justify-between items-center">
+                    <div class="text-sm text-gray-600">Total: <span id="recordCount">0</span> data</div>
+                    <div class="flex gap-2">
+                        <button id="prevPage" class="px-3 py-1 bg-gray-200 rounded disabled:opacity-50">Prev</button>
+                        <span id="pageIndicator" class="px-3 py-1 bg-blue-100 text-blue-800 rounded">1</span>
+                        <button id="nextPage" class="px-3 py-1 bg-gray-200 rounded disabled:opacity-50">Next</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </main>
+
+    <footer class="bg-blue-800 text-white py-4 mt-auto">
+        <div class="container mx-auto text-center">
+            <p>&copy; SDIT Harapan Umat Karawang</p>
+        </div>
+    </footer>
+
+    <div id="loginModal" class="modal">
+        <div class="modal-content bg-white w-full max-w-md mx-auto mt-20 rounded-lg shadow-lg p-6">
+            <h3 class="text-xl font-bold text-blue-800 mb-4">Login Admin</h3>
+            <form id="loginForm" class="space-y-4">
+                <div>
+                    <label class="block text-sm font-medium mb-1">Username</label>
+                    <input type="text" id="username" class="w-full px-3 py-2 border rounded" required>
+                </div>
+                <div>
+                    <label class="block text-sm font-medium mb-1">Password</label>
+                    <input type="password" id="password" class="w-full px-3 py-2 border rounded" required>
+                </div>
+                <div class="flex justify-end gap-2">
+                    <button type="button" id="closeLoginModal" class="px-4 py-2 text-gray-600 hover:bg-gray-100 rounded">Batal</button>
+                    <button type="submit" class="px-4 py-2 bg-blue-600 text-white rounded hover:bg-blue-700">Masuk</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <div id="classModal" class="modal">
+        <div class="modal-content bg-white w-full max-w-md mx-auto mt-20 rounded-lg shadow-lg p-6">
+            <div class="flex justify-between items-center mb-4">
+                <h3 class="text-xl font-bold text-blue-800">Pilih Tingkat Kelas</h3>
+                <button id="closeClassModal" class="text-gray-500 hover:text-gray-700">✕</button>
+            </div>
+            <div id="classOptions" class="grid grid-cols-2 gap-4"></div>
+        </div>
+    </div>
+
+    <div id="notification" class="notification bg-white rounded-lg shadow-lg p-4 max-w-md">
+        <div id="notificationContent"></div>
+    </div>
+
+    <div id="thankYouModal" class="thank-you-modal">
+        <div class="thank-you-content">
+            <div class="text-5xl mb-4">✅</div>
+            <h3 class="text-2xl font-bold text-white mb-2">Terimakasih</h3>
+            <p class="text-white text-opacity-90">Absensi berhasil disimpan!</p>
+        </div>
+    </div>
+
+    <script>
+        // -------------------------------------------------------------
+        // KONFIGURASI SUPABASE (DIPERBARUI)
+        // -------------------------------------------------------------
+        const SUPABASE_URL = 'https://ixdpixxdhkulagyaxyqo.supabase.co'; 
+        const SUPABASE_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Iml4ZHBpeHhkaGt1bGFneWF4eXFvIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NjQyODA2MTQsImV4cCI6MjA3OTg1NjYxNH0.mObLLWoAY0SqKMQBKXoguuRlWNv3MyEAXMWjf_mLWCw';
+        // -------------------------------------------------------------
+        
+        // Init Supabase
+        const supabase = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+
+        // Global Variables
+        let teachersData = [], studentsData = [], attendanceData = [], filteredAttendanceData = [];
+        let selectedTeacher = null, selectedClassLevel = null;
+        let classesData = new Map(), classNamesByNumber = new Map();
+        let isAdmin = false, currentPage = 1, recordsPerPage = 10;
+        let selectedStudentStatus = {};
+
+        // DOM Elements
+        const el = id => document.getElementById(id);
+        const els = sel => document.querySelectorAll(sel);
+        const loadingIndicator = el('loadingIndicator');
+
+        // --- UTILITIES ---
+        function showLoading() { loadingIndicator.classList.add('show'); }
+        function hideLoading() { loadingIndicator.classList.remove('show'); }
+        function showNotification(type, msg) {
+            const content = el('notificationContent');
+            const color = type === 'success' ? 'green' : 'red';
+            content.innerHTML = `<div class="text-${color}-600 font-medium">${msg}</div>`;
+            el('notification').classList.add('show');
+            setTimeout(() => el('notification').classList.remove('show'), 3000);
+        }
+        function getTodayDate() {
+            const now = new Date();
+            return `${now.getFullYear()}-${String(now.getMonth()+1).padStart(2,'0')}-${String(now.getDate()).padStart(2,'0')}`;
+        }
+        function formatDateDisplay(dateStr) {
+            if(!dateStr) return '';
+            const [y, m, d] = dateStr.split('-');
+            return `${d}/${m}/${y}`;
+        }
+        function extractClassNumber(className) {
+            const match = className && className.match(/\d+/);
+            return match ? match[0] : null;
+        }
+
+        // --- DATA FETCHING (SUPABASE) ---
+
+        async function fetchTeachers() {
+            try {
+                showLoading();
+                const { data, error } = await supabase.from('teachers').select('*').order('nama');
+                if (error) throw error;
+                teachersData = data;
+                renderTeachers();
+                populateTeacherDropdown();
+                hideLoading();
+            } catch (err) {
+                console.error(err);
+                hideLoading();
+                el('teacherGrid').innerHTML = '<p class="text-center text-red-500 w-full">Gagal memuat data guru. Cek koneksi Supabase.</p>';
+            }
+        }
+
+        async function fetchStudents() {
+            try {
+                showLoading();
+                const { data, error } = await supabase.from('students').select('*');
+                if (error) throw error;
+                
+                // Mapping Supabase columns (menggunakan underscore sesuai tabel DB)
+                studentsData = data.map(s => ({
+                    'nama siswa': s.nama_siswa,
+                    'kelas': s.kelas, // Simpan nama kelas asli ("1 Umar")
+                    'nama guru': s.nama_guru
+                }));
+
+                // Build Class Maps for Admin Filters
+                classesData.clear(); classNamesByNumber.clear();
+                studentsData.forEach(s => {
+                    const cNum = extractClassNumber(s.kelas);
+                    if(cNum) {
+                        if(!classesData.has(cNum)) classesData.set(cNum, new Set());
+                        classesData.get(cNum).add(s.kelas);
+                        
+                        if(!classNamesByNumber.has(cNum)) classNamesByNumber.set(cNum, new Set());
+                        classNamesByNumber.get(cNum).add(s.kelas);
+                    }
+                });
+                populateClassFilters();
+                hideLoading();
+            } catch (err) {
+                console.error(err);
+                hideLoading();
+            }
+        }
+
+        async function fetchAttendance() {
+            try {
+                showLoading();
+                const { data, error } = await supabase.from('attendance').select('*').order('date', {ascending: false});
+                if (error) throw error;
+                
+                attendanceData = data.map(r => ({
+                    date: r.date,
+                    teacher: r.teacher,
+                    class: r.class_name,
+                    student: r.student,
+                    status: r.status,
+                    note: r.note || ''
+                }));
+
+                if(isAdmin) {
+                    renderAdminData();
+                    checkMonthlyReport();
+                }
+                if(!el('page2').classList.contains('hidden')) renderStudents();
+                hideLoading();
+            } catch (err) {
+                console.error(err);
+                hideLoading();
+            }
+        }
+
+        async function saveAttendanceToDB(studentName, status, note, className) {
+            showLoading();
+            const today = getTodayDate();
+            try {
+                // Check existing
+                const existing = attendanceData.find(r => r.date === today && r.student === studentName && r.teacher === selectedTeacher);
+                
+                let error = null;
+                if(existing) {
+                    // Update
+                    const { error: upErr } = await supabase.from('attendance')
+                        .update({ status: status, note: note })
+                        .eq('date', today).eq('student', studentName).eq('teacher', selectedTeacher);
+                    error = upErr;
+                } else {
+                    // Insert
+                    const { error: inErr } = await supabase.from('attendance').insert([{
+                        date: today, teacher: selectedTeacher, class_name: className, student: studentName, status: status, note: note
+                    }]);
+                    error = inErr;
+                }
+
+                if(error) throw error;
+
+                // Update Local Data
+                attendanceData = attendanceData.filter(r => !(r.date === today && r.student === studentName && r.teacher === selectedTeacher));
+                attendanceData.push({ date: today, teacher: selectedTeacher, class: className, student: studentName, status: status, note: note });
+                
+                hideLoading();
+                return true;
+            } catch (err) {
+                console.error(err);
+                showNotification('error', 'Gagal menyimpan ke database');
+                hideLoading();
+                return false;
+            }
+        }
+
+        // --- UI RENDERING ---
+
+        function renderTeachers() {
+            const grid = el('teacherGrid');
+            if(!teachersData.length) { grid.innerHTML = '<p>Data kosong</p>'; return; }
+            grid.innerHTML = teachersData.map((t, idx) => `
+                <div class="teacher-card bg-white rounded-lg shadow-md p-6 text-center cursor-pointer" onclick="selectTeacher(${idx})">
+                    <div class="w-32 h-32 mx-auto mb-4 rounded-full overflow-hidden shadow-md">
+                        <img src="${t.foto}" onerror="this.src='https://via.placeholder.com/150'" class="w-full h-full object-cover">
+                    </div>
+                    <h3 class="font-bold text-blue-800">${t.nama}</h3>
+                </div>
+            `).join('');
+        }
+
+        window.selectTeacher = (idx) => {
+            selectedTeacher = teachersData[idx].nama;
+            
+            // LOGIKA PENGELOMPOKAN KELAS: Hanya tampilkan Angka Tingkat
+            const teacherClassLevels = new Set();
+            studentsData.forEach(s => {
+                if(s['nama guru'] === selectedTeacher) {
+                    const num = extractClassNumber(s.kelas);
+                    if(num) teacherClassLevels.add(num);
+                }
+            });
+            
+            // Urutkan angka kelas (1, 2, 3...)
+            const opts = Array.from(teacherClassLevels).sort((a,b)=>a-b);
+            const container = el('classOptions');
+            
+            if(opts.length === 0) {
+                container.innerHTML = '<p class="col-span-2 text-center text-gray-500">Tidak ada kelas untuk guru ini</p>';
+            } else {
+                // Tampilkan Tombol Angka Saja
+                container.innerHTML = opts.map(c => `
+                    <button class="bg-blue-50 hover:bg-blue-100 text-blue-800 font-bold py-4 rounded-lg shadow-sm border border-blue-200" onclick="selectClassLevel('${c}')">
+                        Kelas ${c}
+                    </button>
+                `).join('');
+            }
+            
+            el('classModal').style.display = 'block';
+            setTimeout(()=>el('classModal').classList.add('show'), 10);
+        };
+
+        window.selectClassLevel = (level) => {
+            selectedClassLevel = level; // Simpan Angka (misal: "1")
+            closeModals();
+            showPage(2);
+            fetchAttendance(); // Refresh status terbaru
+        };
+
+        function renderStudents() {
+            const list = el('studentList');
+            const today = getTodayDate();
+            
+            // FILTER SISWA: Ambil siswa yang Angka Kelasnya sesuai dengan tombol yang dipilih
+            // Contoh: Pilih "1" -> Tampilkan "1 Umar", "1 Bilal", "1 Zainab"
+            const classStudents = studentsData.filter(s => 
+                s['nama guru'] === selectedTeacher && 
+                extractClassNumber(s.kelas) === selectedClassLevel
+            ).sort((a,b) => a['nama siswa'].localeCompare(b['nama siswa']));
+
+            if(classStudents.length === 0) { list.innerHTML = '<p class="text-center p-4">Tidak ada siswa.</p>'; return; }
+
+            el('classTitle').textContent = `Kelas ${selectedClassLevel} - ${selectedTeacher}`;
+            el('currentDate').textContent = new Date().toLocaleDateString('id-ID', {weekday:'long', year:'numeric', month:'long', day:'numeric'});
+
+            list.innerHTML = classStudents.map((s, idx) => {
+                const record = attendanceData.find(r => r.date === today && r.teacher === selectedTeacher && r.student === s['nama siswa']);
+                
+                if(record) {
+                    // Tampilan Sudah Absen
+                    const badgeClass = record.status === 'hadir' ? 'hadir' : record.status === 'sakit' ? 'sakit' : record.status === 'izin' ? 'izin' : 'alpha';
+                    return `
+                    <div class="student-card">
+                        <div class="student-header bg-blue-50 flex justify-between">
+                            <h3 class="font-medium text-blue-800">${s['nama siswa']}</h3>
+                            <span class="text-xs text-blue-600 bg-white px-2 py-1 rounded border">${s.kelas}</span>
+                        </div>
+                        <div class="student-content text-center">
+                            <span class="status-badge ${badgeClass} mb-2 uppercase">${record.status}</span>
+                            <p class="text-sm text-gray-600 bg-gray-50 p-2 rounded">"${record.note}"</p>
+                        </div>
+                    </div>`;
+                } else {
+                    // Tampilan Input Absen
+                    return `
+                    <div class="student-card">
+                        <div class="student-header bg-blue-50 flex justify-between">
+                            <h3 class="font-medium text-blue-800">${s['nama siswa']}</h3>
+                            <span class="text-xs text-blue-600 bg-white px-2 py-1 rounded border">${s.kelas}</span>
+                        </div>
+                        <div class="student-content">
+                            <div class="flex flex-wrap gap-2 justify-center mb-3">
+                                <button class="attendance-option bg-green-100 text-green-800 px-3 py-1 rounded-full text-sm" onclick="setStatus(this, '${s['nama siswa']}', 'hadir')">Hadir</button>
+                                <button class="attendance-option bg-yellow-100 text-yellow-800 px-3 py-1 rounded-full text-sm" onclick="setStatus(this, '${s['nama siswa']}', 'sakit')">Sakit</button>
+                                <button class="attendance-option bg-blue-100 text-blue-800 px-3 py-1 rounded-full text-sm" onclick="setStatus(this, '${s['nama siswa']}', 'izin')">Izin</button>
+                                <button class="attendance-option bg-red-100 text-red-800 px-3 py-1 rounded-full text-sm" onclick="setStatus(this, '${s['nama siswa']}', 'alpha')">Alpha</button>
+                            </div>
+                            <div id="note-area-${idx}" style="display:none;">
+                                <textarea id="note-${idx}" class="w-full border rounded p-2 text-sm mb-2" rows="2"></textarea>
+                                <button class="w-full bg-blue-600 text-white py-1 rounded text-sm hover:bg-blue-700" onclick="submitAttendance('${s['nama siswa']}', '${s.kelas}', ${idx})">Simpan</button>
+                            </div>
+                        </div>
+                    </div>`;
+                }
+            }).join('');
+        }
+
+        window.setStatus = (btn, name, status) => {
+            selectedStudentStatus[name] = status;
+            const card = btn.closest('.student-content');
+            
+            // Visual selection
+            card.querySelectorAll('.attendance-option').forEach(b => b.classList.remove('ring-2', 'ring-blue-500'));
+            btn.classList.add('ring-2', 'ring-blue-500');
+
+            // Show note
+            const noteArea = card.querySelector('[id^="note-area-"]');
+            const noteInput = card.querySelector('textarea');
+            noteArea.style.display = 'block';
+            
+            if(status === 'hadir') noteInput.placeholder = 'Cth: Buku 1 Hal 5...';
+            else if(status === 'alpha') noteInput.placeholder = 'Kosongkan jika Alpha';
+            else noteInput.placeholder = 'Keterangan...';
+        };
+
+        window.submitAttendance = async (name, className, idx) => {
+            const status = selectedStudentStatus[name];
+            const note = el(`note-${idx}`).value;
+            
+            if(!status) return showNotification('error', 'Pilih status dulu');
+            if(status !== 'alpha' && !note) return showNotification('error', 'Catatan wajib diisi');
+
+            const success = await saveAttendanceToDB(name, status, note, className);
+            if(success) {
+                el('thankYouModal').classList.add('show');
+                setTimeout(() => {
+                    el('thankYouModal').classList.remove('show');
+                    renderStudents();
+                }, 1500);
+            }
+        };
+
+        // --- ADMIN PANEL FUNCTIONS ---
+
+        function populateTeacherDropdown() {
+            const sel = el('filterTeacher');
+            teachersData.forEach(t => {
+                const opt = document.createElement('option');
+                opt.value = t.nama; opt.text = t.nama;
+                sel.add(opt);
+            });
+        }
+
+        function populateClassFilters() {
+            const sel = el('filterClassNumber');
+            Array.from(classesData.keys()).sort((a,b)=>a-b).forEach(c => {
+                const opt = document.createElement('option');
+                opt.value = c; opt.text = `Kelas ${c}`;
+                sel.add(opt);
+            });
+            sel.addEventListener('change', () => {
+                const subSel = el('filterClassName');
+                subSel.innerHTML = '<option value="">Semua Nama Kelas</option>';
+                const cNum = sel.value;
+                if(cNum && classNamesByNumber.has(cNum)) {
+                    el('filterClassNameContainer').style.display = 'block';
+                    classNamesByNumber.get(cNum).forEach(n => {
+                        const opt = document.createElement('option');
+                        opt.value = n; opt.text = n;
+                        subSel.add(opt);
+                    });
+                } else {
+                    el('filterClassNameContainer').style.display = 'none';
+                }
+            });
+        }
+
+        function filterData() {
+            const m = el('filterMonth').value;
+            const t = el('filterTeacher').value;
+            const cNum = el('filterClassNumber').value;
+            const cName = el('filterClassName').value;
+
+            // Logic filter data harian
+            filteredAttendanceData = attendanceData.filter(r => {
+                if(m && !r.date.includes(`-${m}-`)) return false;
+                if(t && r.teacher !== t) return false;
+                if(cName) { if(r.class !== cName) return false; }
+                else if(cNum) { if(extractClassNumber(r.class) !== cNum) return false; }
+                return true;
+            });
+            
+            // Show report if enough filters
+            if(m && (cNum || cName)) {
+                el('reportContainer').style.display = 'block';
+                generateReport(m, t, cNum, cName);
+            } else {
+                el('reportContainer').style.display = 'none';
+            }
+
+            currentPage = 1;
+            renderAdminTable();
+        }
+
+        function renderAdminTable() {
+            const start = (currentPage-1) * recordsPerPage;
+            const chunk = filteredAttendanceData.slice(start, start + recordsPerPage);
+            el('recordCount').textContent = filteredAttendanceData.length;
+            el('pageIndicator').textContent = currentPage;
+            el('prevPage').disabled = currentPage === 1;
+            el('nextPage').disabled = start + recordsPerPage >= filteredAttendanceData.length;
+
+            const tbody = el('adminDataList');
+            if(chunk.length === 0) { tbody.innerHTML = '<tr><td colspan="6" class="text-center py-4">Tidak ada data</td></tr>'; return; }
+            
+            tbody.innerHTML = chunk.map(r => `
+                <tr class="hover:bg-blue-50">
+                    <td>${formatDateDisplay(r.date)}</td>
+                    <td>${r.teacher}</td>
+                    <td>${r.class}</td>
+                    <td>${r.student}</td>
+                    <td><span class="status-badge ${r.status}">${r.status}</span></td>
+                    <td>${r.note}</td>
+                </tr>
+            `).join('');
+        }
+
+        function generateReport(month, teacher, cNum, cName) {
+            const year = new Date().getFullYear();
+            const daysInMonth = new Date(year, parseInt(month), 0).getDate();
+            const monthName = el('filterMonth').options[el('filterMonth').selectedIndex].text;
+
+            el('reportMonth').textContent = `${monthName} ${year}`;
+            el('reportTeacher').textContent = teacher || 'Semua';
+            el('reportClass').textContent = cName || (cNum ? `Kelas ${cNum}` : 'Semua');
+
+            // Filter students base
+            let students = studentsData;
+            if(teacher) students = students.filter(s => s['nama guru'] === teacher);
+            if(cName) students = students.filter(s => s.kelas === cName);
+            else if(cNum) students = students.filter(s => extractClassNumber(s.kelas) === cNum);
+            students.sort((a,b) => a['nama siswa'].localeCompare(b['nama siswa']));
+
+            let html = `<thead><tr><th class="student-name bg-gray-100 sticky left-0">Nama</th>`;
+            for(let d=1; d<=daysInMonth; d++) html += `<th>${d}</th>`;
+            html += `<th class="bg-blue-50">H</th><th class="bg-blue-50">S</th><th class="bg-blue-50">I</th><th class="bg-blue-50">A</th><th class="bg-blue-100">%</th></tr></thead><tbody>`;
+
+            let totalPct = 0;
+            const todayStr = getTodayDate();
+
+            students.forEach(s => {
+                const name = s['nama siswa'];
+                html += `<tr><td class="student-name bg-white sticky left-0 font-medium">${name}</td>`;
+                let h=0, sk=0, i=0, a=0;
+
+                for(let d=1; d<=daysInMonth; d++) {
+                    const dateCheck = `${year}-${month}-${String(d).padStart(2,'0')}`;
+                    if(dateCheck > todayStr) { html += '<td></td>'; continue; }
+
+                    const record = attendanceData.find(r => r.date === dateCheck && r.student === name && (teacher ? r.teacher === teacher : true));
+                    
+                    let cell = '-';
+                    if(record) {
+                        if(record.status === 'hadir') { cell='H'; h++; }
+                        else if(record.status === 'sakit') { cell='S'; sk++; }
+                        else if(record.status === 'izin') { cell='I'; i++; }
+                        else { cell='A'; a++; }
+                        html += `<td class="font-bold ${record.status === 'hadir' ? 'text-green-600' : 'text-red-500'}">${cell}</td>`;
+                    } else {
+                        a++; // Absent default
+                        html += `<td class="text-red-300">-</td>`;
+                    }
+                }
+                const total = h+sk+i+a;
+                const pct = total ? Math.round((h/total)*100) : 0;
+                totalPct += pct;
+                html += `<td>${h}</td><td>${sk}</td><td>${i}</td><td>${a}</td><td class="font-bold">${pct}%</td></tr>`;
+            });
+            html += '</tbody>';
+            el('monthlyReportTable').innerHTML = html;
+            
+            const avg = students.length ? (totalPct/students.length).toFixed(2) : 0;
+            el('reportAverage').textContent = `${avg}%`;
+        }
+
+        // --- NAVIGATION & INIT ---
+
+        function showPage(num) {
+            ['page1', 'page2', 'page3'].forEach(id => el(id).classList.add('hidden'));
+            el(`page${num}`).classList.remove('hidden');
+            if(num === 1) fetchTeachers();
+        }
+
+        function closeModals() {
+            els('.modal').forEach(m => { m.classList.remove('show'); setTimeout(()=>m.style.display='none',300); });
+        }
+
+        // Init App
+        (async function init() {
+            await Promise.all([fetchTeachers(), fetchStudents(), fetchAttendance()]);
+            
+            // Event Listeners
+            el('loginBtn').onclick = () => { isAdmin ? showPage(3) : (el('loginModal').style.display='block', setTimeout(()=>el('loginModal').classList.add('show'),10)) };
+            el('closeLoginModal').onclick = closeModals;
+            el('closeClassModal').onclick = closeModals;
+            el('backToHome').onclick = () => showPage(1);
+            el('logoutBtn').onclick = () => { isAdmin=false; el('loginBtn').textContent='Login Admin'; showPage(1); };
+            
+            el('loginForm').onsubmit = (e) => {
+                e.preventDefault();
+                if(el('username').value === 'admin' && el('password').value === 'gurutahta') {
+                    isAdmin = true; el('loginBtn').textContent = 'Panel Admin';
+                    closeModals(); showPage(3); showNotification('success', 'Login Berhasil');
+                } else { showNotification('error', 'Login Gagal'); }
+            };
+
+            el('filterBtn').onclick = filterData;
+            el('refreshAdminDataBtn').onclick = async () => { await fetchAttendance(); filterData(); };
+            el('prevPage').onclick = () => { if(currentPage>1) { currentPage--; renderAdminTable(); } };
+            el('nextPage').onclick = () => { if((currentPage*recordsPerPage) < filteredAttendanceData.length) { currentPage++; renderAdminTable(); } };
+            
+            // Print & PDF
+            el('printReportBtn').onclick = () => window.print();
+            el('exportPdfBtn').onclick = () => {
+                const doc = new window.jspdf.jsPDF('l');
+                doc.autoTable({ html: '#monthlyReportTable', startY: 20, styles: { fontSize: 7 } });
+                doc.text(`Rekap Absensi - ${el('reportMonth').textContent}`, 14, 15);
+                doc.save('rekap_absensi.pdf');
+            };
+        })();
+
+        // Check monthly report update helper
+        function checkMonthlyReport() {
+            if(el('reportContainer').style.display !== 'none') filterData();
+        }
+    </script>
+</body>
+</html>
